@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<title>Bedding Counter v3</title>
+<style>
+/* ════════════════════════════════════════════════════
+   TOKENS & RESET
+════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#07090c;
+  --s1:#0f1318;   --s2:#161b22;  --s3:#1c2330;
+  --line:rgba(255,255,255,.06);  --line2:rgba(255,255,255,.12);
+  --text:#e8edf5; --muted:#6d7f93; --muted2:#3e4e5e;
+  --accent:#4d9eff; --accent2:#2d7fdf;
+  --accent-d:rgba(77,158,255,.14);
+  --good:#34d87e;  --good-d:rgba(52,216,126,.13);
+  --warn:#f5b942;  --warn-d:rgba(245,185,66,.13);
+  --danger:#f05454;--danger-d:rgba(240,84,84,.12);
+  --bag:#34d87e; --notbag:#f05454; --uncertain:#f5b942;
+  --r:20px; --r-sm:13px; --r-xs:9px;
+  --safe-t:env(safe-area-inset-top,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-l:env(safe-area-inset-left,0px);
+  --safe-r:env(safe-area-inset-right,0px);
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;
+  -webkit-font-smoothing:antialiased}
+
+/* ════════════════════════════════════════════════════
+   APP SHELL
+════════════════════════════════════════════════════ */
+#app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Tab Bar ── */
+#tabbar{
+  flex-shrink:0;display:flex;
+  background:var(--s1);border-bottom:1px solid var(--line);
+  padding:calc(var(--safe-t) + 6px) calc(var(--safe-r) + 6px) 6px calc(var(--safe-l) + 6px);
+  gap:6px;
+}
+.tab{
+  flex:1;height:44px;border:none;border-radius:12px;
+  font-family:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;transition:all .18s;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  background:transparent;color:var(--muted);
+}
+.tab.active{background:var(--s3);color:var(--text);border:1px solid var(--line2)}
+.tab-badge{
+  background:var(--accent);color:#fff;font-size:9px;font-weight:800;
+  padding:1px 5px;border-radius:999px;min-width:16px;text-align:center
+}
+
+/* ── Pages ── */
+.page{flex:1;overflow:hidden;display:none;flex-direction:column}
+.page.active{display:flex}
+
+/* ════════════════════════════════════════════════════
+   PAGE 1 — COUNTER
+════════════════════════════════════════════════════ */
+#page-counter{padding:0;gap:0}
+
+/* viewer */
+#viewer{
+  flex:1;position:relative;min-height:0;
+  background:#040507;
+}
+#vid,#snap,#ovCanvas{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block
+}
+#snap{display:none;z-index:1}
+#ovCanvas{z-index:2;pointer-events:none}
+.viewer-frozen #snap{display:block}
+.viewer-frozen #vid{opacity:0}
+#vGrad{
+  position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(0,0,0,.24) 0%,transparent 22%,transparent 68%,rgba(0,0,0,.38) 100%)
+}
+
+/* HUD */
+#hud{
+  position:absolute;top:10px;left:10px;right:10px;z-index:4;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+}
+.hcard{
+  padding:9px 10px;border-radius:14px;
+  background:rgba(7,9,12,.74);border:1px solid rgba(255,255,255,.08);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)
+}
+.hcard-lbl{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.hcard-val{margin-top:4px;font-weight:800;font-size:23px;line-height:1;letter-spacing:-.03em}
+.hcard-val.sm{font-size:15px;font-weight:700}
+.hcard-val.c-good{color:var(--good)}
+.hcard-val.c-warn{color:var(--warn)}
+
+/* Count sparkline */
+#sparkWrap{position:absolute;top:0;left:0;right:0;z-index:4;height:3px}
+#sparkBar{height:100%;background:var(--good);transition:width .4s;width:0;border-radius:0 2px 2px 0}
+
+/* Statusbar */
+#sbar{
+  position:absolute;bottom:10px;left:10px;right:10px;z-index:4;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 13px;border-radius:14px;
+  background:rgba(7,9,12,.8);border:1px solid rgba(255,255,255,.08);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)
+}
+#sTxt{font-size:13px;font-weight:600;flex:1;transition:color .2s;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sTag{
+  font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.08);color:var(--muted);white-space:nowrap;
+  transition:all .2s;flex-shrink:0
+}
+.st-ok{color:var(--good)!important} .st-warn{color:var(--warn)!important} .st-danger{color:var(--danger)!important}
+.wt-ok{color:var(--good)!important;border-color:rgba(52,216,126,.3)!important;background:var(--good-d)!important}
+.wt-warn{color:var(--warn)!important;border-color:rgba(245,185,66,.3)!important;background:var(--warn-d)!important}
+.wt-danger{color:var(--danger)!important;border-color:rgba(240,84,84,.3)!important;background:var(--danger-d)!important}
+
+/* Freeze banner */
+#frzBanner{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  z-index:5;pointer-events:none;display:none;
+  padding:9px 18px;border-radius:999px;
+  background:rgba(7,9,12,.84);border:1px solid var(--good);
+  color:var(--good);font-size:12px;font-weight:800;letter-spacing:.05em
+}
+.viewer-frozen #frzBanner{display:block}
+
+/* Empty overlay */
+#emptyOver{
+  position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:9px;pointer-events:none;
+  opacity:0;transition:opacity .3s
+}
+#emptyOver.vis{opacity:1}
+.eo-icon{font-size:38px}
+.eo-msg{font-size:13px;color:var(--muted);text-align:center;max-width:190px;line-height:1.4}
+
+/* Cam loader */
+#camLoader{
+  position:absolute;inset:0;z-index:6;display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  background:rgba(7,9,12,.84)
+}
+#camLoader.on{display:flex}
+.spin{width:34px;height:34px;border-radius:50%;
+  border:3px solid rgba(255,255,255,.1);border-top-color:var(--accent);
+  animation:rot .75s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.ldTxt{font-size:12px;color:var(--muted)}
+
+/* Manual override pill */
+#overridePill{
+  position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  z-index:5;display:none;flex-direction:column;align-items:center;gap:4px;
+  background:rgba(7,9,12,.84);border:1px solid var(--line2);border-radius:16px;padding:8px 6px
+}
+#overridePill.vis{display:flex}
+.ov-btn{
+  width:38px;height:38px;border:none;border-radius:10px;cursor:pointer;
+  font-size:20px;display:flex;align-items:center;justify-content:center;
+  background:var(--s3);color:var(--text);font-weight:700;font-family:inherit
+}
+.ov-btn:active{opacity:.7}
+#ovCount{font-size:18px;font-weight:800;min-width:28px;text-align:center;color:var(--accent);line-height:1}
+
+/* Action panel */
+#actPanel{
+  flex-shrink:0;padding:10px;
+  background:var(--s1);border-top:1px solid var(--line);
+  display:flex;flex-direction:column;gap:8px
+}
+#scanBtn{
+  width:100%;height:54px;border:0;border-radius:var(--r-sm);cursor:pointer;
+  font-size:16px;font-weight:800;font-family:inherit;letter-spacing:.01em;
+  transition:opacity .15s,transform .1s
+}
+#scanBtn:active{transform:scale(.97);opacity:.9}
+.sb-start{background:linear-gradient(180deg,#5eaaff,#2e7fdb);color:#fff}
+.sb-stop {background:linear-gradient(180deg,#f07070,#c83c3c);color:#fff}
+.sb-resume{background:linear-gradient(180deg,#3dd990,#1faa68);color:#fff}
+
+#secRow{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
+.sBtn{
+  height:46px;border-radius:var(--r-sm);border:0;cursor:pointer;
+  font-size:12px;font-weight:700;font-family:inherit;color:var(--text);
+  background:var(--s3);border:1px solid var(--line);
+  transition:opacity .15s,transform .1s;
+  display:flex;align-items:center;justify-content:center;gap:4px
+}
+.sBtn:active{transform:scale(.94)}
+.sBtn:disabled{opacity:.3;cursor:not-allowed}
+.sBtn.hi{background:rgba(245,185,66,.18);border-color:rgba(245,185,66,.28);color:var(--warn)}
+.sBtn.ok{background:var(--good-d);border-color:rgba(52,216,126,.28);color:var(--good)}
+.sBtn.accent{background:var(--accent-d);border-color:rgba(77,158,255,.28);color:var(--accent)}
+
+#thrRow{display:flex;align-items:center;gap:8px;padding:2px 2px 0}
+#thrRow label{font-size:11px;color:var(--muted);flex-shrink:0}
+#thrSlider{flex:1;accent-color:var(--accent)}
+#thrVal{font-size:12px;font-weight:700;color:var(--accent);min-width:32px;text-align:right}
+
+/* Session strip */
+#sessionStrip{
+  display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;
+  scrollbar-width:none
+}
+#sessionStrip::-webkit-scrollbar{display:none}
+.sess-chip{
+  flex-shrink:0;padding:6px 10px;border-radius:10px;
+  background:var(--s2);border:1px solid var(--line2);
+  font-size:11px;display:flex;flex-direction:column;gap:2px;min-width:72px
+}
+.sess-chip-val{font-size:16px;font-weight:800}
+.sess-chip-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+
+/* History drawer */
+#histToggle{
+  flex-shrink:0;height:36px;border-radius:var(--r-sm);border:1px solid var(--line);
+  background:var(--s1);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;margin:0 10px 10px;
+  font-family:inherit
+}
+#hBadge{
+  background:var(--accent);color:#fff;font-size:9px;font-weight:800;
+  padding:1px 5px;border-radius:999px;display:none
+}
+#histDrawer{overflow:hidden;max-height:0;transition:max-height .3s ease;margin:0 10px}
+#histDrawer.open{max-height:220px}
+#histInner{
+  padding:10px;background:var(--s1);border:1px solid var(--line);
+  border-radius:var(--r);display:flex;flex-direction:column;gap:7px;
+  overflow-y:auto;max-height:208px;margin-bottom:10px
+}
+.hdr{display:flex;align-items:center;justify-content:space-between}
+.hdr-title{font-size:12px;font-weight:700}
+.hdr-close{background:none;border:0;color:var(--muted);font-size:17px;cursor:pointer;padding:3px}
+.hrow{
+  display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;
+  padding:8px 10px;border-radius:11px;background:var(--s2);border:1px solid var(--line);font-size:12px
+}
+.hrow-time{font-weight:700;font-size:12px}
+.hrow-note{font-size:10px;color:var(--muted);margin-top:2px}
+.chip{padding:3px 7px;border-radius:999px;font-size:10px;font-weight:600;border:1px solid var(--line);color:var(--muted)}
+.chip.g{color:var(--good);border-color:rgba(52,216,126,.25);background:var(--good-d)}
+.chip.w{color:var(--warn);border-color:rgba(245,185,66,.25);background:var(--warn-d)}
+.chip.d{color:var(--danger);border-color:rgba(240,84,84,.25);background:var(--danger-d)}
+
+/* ════════════════════════════════════════════════════
+   PAGE 2 — DATASET COLLECTOR
+════════════════════════════════════════════════════ */
+#page-dataset{background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;gap:0}
+
+/* DS Header */
+#ds-header{
+  flex-shrink:0;padding:12px 14px 8px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.ds-title{font-size:16px;font-weight:800;letter-spacing:-.3px}
+.ds-stats{display:flex;gap:6px;align-items:center}
+.ds-stat{font-size:11px;font-weight:700;padding:4px 8px;border-radius:8px;
+  background:var(--s2);border:1px solid var(--line2)}
+.ds-stat .v{color:var(--accent)}
+.ds-stat .v.g{color:var(--good)}
+.ds-stat .v.w{color:var(--warn)}
+
+/* DS Capture bar */
+#ds-capbar{
+  flex-shrink:0;margin:0 12px 10px;border-radius:var(--r);overflow:hidden;position:relative;
+  background:var(--s1);border:1px solid var(--line2)
+}
+#ds-video{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+#ds-capoverlay{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;justify-content:flex-end;
+  padding:10px;
+  background:linear-gradient(to top,rgba(0,0,0,.7) 0%,transparent 50%)
+}
+#ds-cam-loader{
+  position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;background:rgba(7,9,12,.84)
+}
+#ds-cam-loader.on{display:flex}
+#ds-cam-btn{
+  display:none;position:absolute;inset:0;
+  flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;cursor:pointer;background:transparent;border:none;font-family:inherit;color:var(--text)
+}
+#ds-cam-btn.vis{display:flex}
+.ds-start-icon{font-size:36px}
+.ds-start-label{font-size:13px;font-weight:700;color:var(--muted)}
+
+.ds-cap-row{display:flex;gap:8px;align-items:center}
+.ds-shutter{
+  width:60px;height:60px;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.25);
+  cursor:pointer;flex-shrink:0;transition:transform .1s,background .1s;
+  box-shadow:0 0 0 3px rgba(255,255,255,.12)
+}
+.ds-shutter:active{transform:scale(.88);background:#d0d0d0}
+#ds-last-thumb{
+  width:48px;height:48px;border-radius:10px;overflow:hidden;
+  background:var(--s3);border:2px solid rgba(255,255,255,.2);cursor:pointer;flex-shrink:0
+}
+#ds-last-thumb img{width:100%;height:100%;object-fit:cover}
+.ds-cam-tip{flex:1;font-size:11px;color:rgba(255,255,255,.5);line-height:1.4}
+
+/* DS grid */
+#ds-grid-wrap{flex-shrink:0;padding:0 12px 100px}
+.ds-section-title{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.6px;margin-bottom:6px;padding-left:2px}
+#ds-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ds-thumb{aspect-ratio:1;border-radius:10px;overflow:hidden;position:relative;cursor:pointer;
+  background:var(--s3);border:1.5px solid var(--line2)}
+.ds-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ds-thumb .t-badge{
+  position:absolute;bottom:3px;right:3px;background:rgba(0,0,0,.74);border-radius:5px;
+  font-size:8.5px;font-weight:700;padding:2px 5px;color:#fff
+}
+.ds-thumb .t-auto{
+  position:absolute;top:3px;left:3px;background:rgba(77,158,255,.85);border-radius:5px;
+  font-size:8px;font-weight:700;padding:1px 5px;color:#fff
+}
+.ds-thumb .t-del{
+  position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;
+  background:rgba(240,84,84,.85);border:none;color:#fff;font-size:11px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer
+}
+.ds-empty{
+  padding:32px 0;display:flex;flex-direction:column;align-items:center;gap:8px;
+  color:var(--muted);font-size:13px;text-align:center
+}
+.ds-empty-icon{font-size:36px;opacity:.3}
+
+/* DS action strip */
+#ds-actions{
+  position:fixed;bottom:0;left:0;right:0;z-index:20;
+  padding:8px 12px calc(var(--safe-b) + 10px);
+  background:linear-gradient(to top,rgba(7,9,12,1) 70%,transparent);
+  display:none
+}
+#page-dataset.active #ds-actions{display:flex;gap:8px}
+.ds-action-btn{
+  flex:1;height:48px;border:none;border-radius:var(--r-sm);
+  font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  transition:opacity .15s,transform .1s
+}
+.ds-action-btn:active{opacity:.78;transform:scale(.97)}
+.ds-btn-primary{background:var(--accent);color:#fff}
+.ds-btn-secondary{background:var(--s2);border:1px solid var(--line2);color:var(--text)}
+.ds-btn-good{background:var(--good);color:#0a1a10}
+
+/* ════════════════════════════════════════════════════
+   ANNOTATE FULLSCREEN
+════════════════════════════════════════════════════ */
+#ann-screen{
+  position:fixed;inset:0;z-index:100;background:#000;
+  display:none;flex-direction:column
+}
+#ann-screen.vis{display:flex}
+
+#ann-imgwrap{position:relative;flex:1;min-height:0;overflow:hidden}
+#ann-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+#ann-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+#ann-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:3;cursor:crosshair;touch-action:none}
+
+.ann-topbar{
+  position:absolute;top:0;left:0;right:0;z-index:10;
+  padding:calc(var(--safe-t)+10px) 14px 10px;
+  background:linear-gradient(to bottom,rgba(0,0,0,.88) 60%,transparent);
+  display:flex;align-items:center;gap:8px
+}
+.ann-back{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.15);color:#fff;font-size:18px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.ann-topinfo{flex:1;min-width:0}
+.ann-fname{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ann-autohint{font-size:10px;color:rgba(255,255,255,.45);margin-top:1px}
+.ann-del{width:36px;height:36px;border-radius:50%;background:rgba(240,84,84,.18);
+  border:1px solid rgba(240,84,84,.28);color:var(--danger);font-size:16px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+
+.ann-bottombar{
+  position:absolute;bottom:0;left:0;right:0;z-index:10;
+  padding:10px 14px calc(var(--safe-b)+14px);
+  background:linear-gradient(to top,rgba(0,0,0,.92) 70%,transparent)
+}
+.ann-hint{font-size:10.5px;color:rgba(255,255,255,.32);text-align:center;margin-bottom:7px}
+.ann-labels{display:flex;gap:6px;margin-bottom:8px}
+.lbtn{
+  flex:1;min-height:44px;border:2px solid transparent;border-radius:11px;
+  font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:4px;transition:all .12s
+}
+.lbtn.bag{background:rgba(52,216,126,.12);border-color:rgba(52,216,126,.28);color:var(--good)}
+.lbtn.notbag{background:rgba(240,84,84,.11);border-color:rgba(240,84,84,.26);color:var(--danger)}
+.lbtn.unc{background:rgba(245,185,66,.11);border-color:rgba(245,185,66,.26);color:var(--warn)}
+.lbtn.act.bag{background:rgba(52,216,126,.26);border-color:var(--good);box-shadow:0 0 0 2px rgba(52,216,126,.18)}
+.lbtn.act.notbag{background:rgba(240,84,84,.23);border-color:var(--danger);box-shadow:0 0 0 2px rgba(240,84,84,.16)}
+.lbtn.act.unc{background:rgba(245,185,66,.22);border-color:var(--warn);box-shadow:0 0 0 2px rgba(245,185,66,.15)}
+
+.ann-row{display:flex;gap:7px;align-items:center}
+.ann-boxrow{flex:1;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.bcchip{font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:5px;
+  background:rgba(255,255,255,.09);color:rgba(255,255,255,.5)}
+.bcchip.bag{background:rgba(52,216,126,.16);color:var(--good)}
+.bcchip.notbag{background:rgba(240,84,84,.16);color:var(--danger)}
+.bcchip.unc{background:rgba(245,185,66,.16);color:var(--warn)}
+.ann-xbtn{
+  min-height:38px;min-width:52px;border:none;border-radius:9px;
+  font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+  padding:0 12px;display:flex;align-items:center;justify-content:center;gap:4px
+}
+.ann-xbtn.undo{background:var(--s3);border:1px solid var(--line2);color:var(--muted)}
+.ann-xbtn.done{background:var(--good);color:#081a0f}
+
+/* ════════════════════════════════════════════════════
+   PAGE 3 — EXPORT
+════════════════════════════════════════════════════ */
+#page-export{padding:12px 14px;gap:10px;padding-bottom:calc(var(--safe-b)+14px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.exp-title{font-size:17px;font-weight:800;letter-spacing:-.3px;padding-top:2px}
+.exp-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.exp-card{background:var(--s1);border:1px solid var(--line2);border-radius:var(--r-sm);padding:12px 13px}
+.exp-k{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.exp-v{font-size:20px;font-weight:800;margin-top:3px}
+.exp-v.ca{color:var(--accent)} .exp-v.cg{color:var(--good)} .exp-v.cw{color:var(--warn)} .exp-v.cd{color:var(--danger)}
+.json-box{
+  background:var(--s1);border:1px solid var(--line2);border-radius:var(--r-sm);
+  padding:11px;font-family:'SF Mono',Menlo,monospace;font-size:10px;color:var(--muted);
+  line-height:1.55;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;flex-shrink:0
+}
+.exp-btnrow{display:flex;gap:8px}
+.exp-btn{
+  flex:1;height:50px;border:none;border-radius:var(--r-sm);
+  font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  transition:opacity .15s,transform .1s
+}
+.exp-btn:active{opacity:.8;transform:scale(.97)}
+.exp-btn-primary{background:var(--accent);color:#fff}
+.exp-btn-secondary{background:var(--s2);border:1px solid var(--line2);color:var(--text)}
+.exp-note{font-size:10.5px;color:var(--muted2);text-align:center}
+
+/* ════════════════════════════════════════════════════
+   ONBOARDING
+════════════════════════════════════════════════════ */
+#onboard{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:flex-end;justify-content:center;
+  padding:10px;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)
+}
+#onbSheet{
+  width:100%;max-width:460px;padding:22px 20px 28px;
+  background:#11161f;border:1px solid var(--line2);border-radius:28px
+}
+#onbSheet h2{font-size:21px;font-weight:900;margin-bottom:6px;letter-spacing:-.3px}
+#onbSheet p{font-size:13px;color:var(--muted);line-height:1.55;margin-bottom:14px}
+.step-list{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+.step{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45}
+.snum{
+  width:22px;height:22px;border-radius:50%;flex-shrink:0;margin-top:1px;
+  background:var(--accent-d);color:var(--accent);font-size:11px;font-weight:800;
+  display:flex;align-items:center;justify-content:center
+}
+#onbOpen{
+  width:100%;height:52px;border:0;border-radius:16px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,#5eaaff,#2e7fdb);color:#fff;font-size:16px;font-weight:800
+}
+
+/* ════════════════════════════════════════════════════
+   TOAST
+════════════════════════════════════════════════════ */
+#toast{
+  position:fixed;bottom:calc(var(--safe-b) + 72px);left:50%;
+  transform:translateX(-50%) translateY(14px);
+  background:rgba(22,27,34,.97);border:1px solid var(--line2);border-radius:22px;
+  padding:9px 18px;font-size:13px;font-weight:600;color:var(--text);
+  opacity:0;transition:opacity .2s,transform .2s;z-index:300;white-space:nowrap;
+  backdrop-filter:blur(14px);pointer-events:none
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Count bounce animation */
+@keyframes countPop{0%{transform:scale(1.45)}60%{transform:scale(.92)}100%{transform:scale(1)}}
+.count-pop{animation:countPop .35s cubic-bezier(.34,1.56,.64,1) both}
+
+::-webkit-scrollbar{width:0}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ════════════════ TAB BAR ════════════════ -->
+  <div id="tabbar">
+    <button class="tab active" id="tab-counter" onclick="switchTab('counter')">
+      <span>📷</span> Counter
+    </button>
+    <button class="tab" id="tab-dataset" onclick="switchTab('dataset')">
+      <span>🗂</span> Dataset
+      <span class="tab-badge hidden" id="ds-badge">0</span>
+    </button>
+    <button class="tab" id="tab-export" onclick="switchTab('export')">
+      <span>⬇</span> Export
+    </button>
+  </div>
+
+  <!-- ════════════════ PAGE: COUNTER ════════════════ -->
+  <div class="page active" id="page-counter">
+
+    <div id="viewer">
+      <video id="vid" playsinline muted autoplay></video>
+      <img id="snap" alt=""/>
+      <canvas id="ovCanvas"></canvas>
+      <div id="vGrad"></div>
+
+      <div id="sparkWrap"><div id="sparkBar"></div></div>
+
+      <!-- Camera loader -->
+      <div id="camLoader">
+        <div class="spin"></div>
+        <div class="ldTxt">Starting rear camera…</div>
+      </div>
+
+      <!-- Empty state -->
+      <div id="emptyOver">
+        <div class="eo-icon">📦</div>
+        <div class="eo-msg">Point at packaged bedding bags</div>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud">
+        <div class="hcard">
+          <div class="hcard-lbl">Detected</div>
+          <div class="hcard-val" id="cntVal">—</div>
+        </div>
+        <div class="hcard">
+          <div class="hcard-lbl">Confidence</div>
+          <div class="hcard-val sm" id="confVal">—</div>
+        </div>
+        <div class="hcard">
+          <div class="hcard-lbl">State</div>
+          <div class="hcard-val sm" id="stateVal">Idle</div>
+        </div>
+      </div>
+
+      <!-- Manual override pill -->
+      <div id="overridePill">
+        <button class="ov-btn" onclick="adjustOverride(1)">+</button>
+        <div id="ovCount">0</div>
+        <button class="ov-btn" onclick="adjustOverride(-1)">−</button>
+      </div>
+
+      <!-- Status bar -->
+      <div id="sbar">
+        <div id="sTxt" class="st-warn">Camera not started</div>
+        <div id="sTag">Awaiting camera</div>
+      </div>
+
+      <div id="frzBanner">FROZEN</div>
+    </div>
+
+    <!-- Action panel -->
+    <div id="actPanel">
+      <button id="scanBtn" class="sb-start" onclick="Cnt.handleScan()">Start Camera</button>
+
+      <div id="secRow">
+        <button class="sBtn hi" id="frzBtn"  onclick="Cnt.freeze()"  disabled>⏸ Freeze</button>
+        <button class="sBtn"    id="saveBtn" onclick="Cnt.saveSnap()" disabled>💾 Save</button>
+        <button class="sBtn"    id="rcntBtn" onclick="Cnt.recount()" disabled>🔁 Recount</button>
+        <button class="sBtn accent" id="ovBtn" onclick="Cnt.toggleOverride()" disabled>✏ Manual</button>
+      </div>
+
+      <div id="sessionStrip">
+        <div class="sess-chip"><div class="sess-chip-val" id="ss-total">0</div><div class="sess-chip-lbl">Total Bags</div></div>
+        <div class="sess-chip"><div class="sess-chip-val" id="ss-scans">0</div><div class="sess-chip-lbl">Scans</div></div>
+        <div class="sess-chip"><div class="sess-chip-val" id="ss-avg">—</div><div class="sess-chip-lbl">Avg / Scan</div></div>
+        <div class="sess-chip"><div class="sess-chip-val" id="ss-max">—</div><div class="sess-chip-lbl">Peak</div></div>
+        <div class="sess-chip"><div class="sess-chip-val" id="ss-rate">—</div><div class="sess-chip-lbl">Rate/hr</div></div>
+      </div>
+
+      <div id="thrRow">
+        <label>Threshold</label>
+        <input type="range" id="thrSlider" min="28" max="88" step="1" value="50"/>
+        <div id="thrVal">50%</div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <button id="histToggle" onclick="Cnt.toggleHist()">📋 Recent Scans <span id="hBadge"></span></button>
+    <div id="histDrawer">
+      <div id="histInner">
+        <div class="hdr"><div class="hdr-title">Recent Scans</div><button class="hdr-close" onclick="Cnt.toggleHist()">✕</button></div>
+        <div id="histList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════ PAGE: DATASET ════════════════ -->
+  <div class="page" id="page-dataset">
+    <div id="ds-header">
+      <div class="ds-title">Dataset Collector</div>
+      <div class="ds-stats">
+        <div class="ds-stat"><span class="v" id="dss-imgs">0</span> imgs</div>
+        <div class="ds-stat"><span class="v g" id="dss-boxes">0</span> boxes</div>
+        <div class="ds-stat"><span class="v w" id="dss-labeled">0</span> labeled</div>
+      </div>
+    </div>
+
+    <!-- Capture area -->
+    <div id="ds-capbar">
+      <video id="ds-video" playsinline muted autoplay></video>
+      <div id="ds-cam-loader"><div class="spin"></div><div class="ldTxt">Starting camera…</div></div>
+      <button id="ds-cam-btn" class="vis" onclick="DS.startCam()">
+        <div class="ds-start-icon">📷</div>
+        <div class="ds-start-label">Tap to start camera</div>
+      </button>
+      <div id="ds-capoverlay">
+        <div class="ds-cap-row">
+          <div class="ds-shutter" id="ds-shutter" onclick="DS.capture()"></div>
+          <div id="ds-last-thumb" onclick="DS.openLastThumb()"></div>
+          <div class="ds-cam-tip">Tap to capture · Long-press shutter sends to Dataset · Auto-annotate runs on capture</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Grid -->
+    <div id="ds-grid-wrap">
+      <div class="ds-section-title">Captured Images</div>
+      <div id="ds-empty" class="ds-empty">
+        <div class="ds-empty-icon">📦</div>
+        <div>No images yet — tap camera to start</div>
+      </div>
+      <div id="ds-grid"></div>
+    </div>
+
+    <!-- Fixed action strip (shown when dataset page active) -->
+    <div id="ds-actions">
+      <button class="ds-action-btn ds-btn-secondary" onclick="switchTab('export')">⬇ Export</button>
+      <button class="ds-action-btn ds-btn-primary" onclick="DS.capture()">📷 Capture</button>
+    </div>
+  </div>
+
+  <!-- ════════════════ PAGE: EXPORT ════════════════ -->
+  <div class="page" id="page-export">
+    <div class="exp-title">Export Dataset</div>
+    <div class="exp-grid">
+      <div class="exp-card"><div class="exp-k">Images</div><div class="exp-v ca" id="ex-imgs">0</div></div>
+      <div class="exp-card"><div class="exp-k">Annotations</div><div class="exp-v cg" id="ex-anns">0</div></div>
+      <div class="exp-card"><div class="exp-k">bag</div><div class="exp-v cg" id="ex-bag">0</div></div>
+      <div class="exp-card"><div class="exp-k">not-bag</div><div class="exp-v cd" id="ex-notbag">0</div></div>
+      <div class="exp-card"><div class="exp-k">uncertain</div><div class="exp-v cw" id="ex-unc">0</div></div>
+      <div class="exp-card"><div class="exp-k">unlabeled</div><div class="exp-v" id="ex-undef">0</div></div>
+    </div>
+    <div class="json-box" id="json-box">…</div>
+    <div class="exp-btnrow">
+      <button class="exp-btn exp-btn-secondary" onclick="Exp.copy()">📋 Copy JSON</button>
+      <button class="exp-btn exp-btn-primary"   onclick="Exp.download()">⬇ Download</button>
+    </div>
+    <div class="exp-note">COCO-compatible · images embedded as base64</div>
+  </div>
+
+</div><!-- #app -->
+
+<!-- ════════════════ ANNOTATE FULLSCREEN ════════════════ -->
+<div id="ann-screen">
+  <div id="ann-imgwrap">
+    <img id="ann-img" alt="" draggable="false"/>
+    <svg id="ann-svg"></svg>
+    <canvas id="ann-canvas"></canvas>
+    <div class="ann-topbar">
+      <div class="ann-back" onclick="Ann.close()">‹</div>
+      <div class="ann-topinfo">
+        <div class="ann-fname" id="ann-fname">—</div>
+        <div class="ann-autohint" id="ann-autohint"></div>
+      </div>
+      <div class="ann-del" onclick="Ann.deleteImg()">🗑</div>
+    </div>
+    <div class="ann-bottombar">
+      <div class="ann-hint">Drag to draw box · Tap box to select · Label buttons assign category</div>
+      <div class="ann-labels">
+        <button class="lbtn bag act" id="lb-bag"    onclick="Ann.setLabel('bag')">✅ Bag</button>
+        <button class="lbtn notbag"  id="lb-notbag" onclick="Ann.setLabel('not-bag')">✗ Not-bag</button>
+        <button class="lbtn unc"     id="lb-unc"    onclick="Ann.setLabel('uncertain')">? Unsure</button>
+      </div>
+      <div class="ann-row">
+        <div class="ann-boxrow" id="ann-boxrow"></div>
+        <button class="ann-xbtn undo" onclick="Ann.undo()">↩ Undo</button>
+        <button class="ann-xbtn done" onclick="Ann.close()">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Onboarding -->
+<div id="onboard">
+  <div id="onbSheet">
+    <h2>Bedding Counter v3</h2>
+    <p>Warehouse packaged-bag detection + dataset collection for CV model training. All on-device.</p>
+    <div class="step-list">
+      <div class="step"><div class="snum">1</div><div><strong>Counter tab</strong> — Live rear-camera scanning with heuristic detection, freeze &amp; save.</div></div>
+      <div class="step"><div class="snum">2</div><div><strong>Dataset tab</strong> — Capture photos, draw bounding boxes. Auto-annotate pre-labels bags instantly.</div></div>
+      <div class="step"><div class="snum">3</div><div><strong>Export tab</strong> — Download COCO-format JSON with embedded images for model training.</div></div>
+      <div class="step"><div class="snum">4</div><div>Manual override lets you correct the count with + / − when detection misses bags.</div></div>
+    </div>
+    <button id="onbOpen" onclick="dismissOnboard()">Open App</button>
+  </div>
+</div>
+
+<!-- Off-screen analysis canvas -->
+<canvas id="analysisCanvas" style="display:none"></canvas>
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════════
+   CONSTANTS & DATA
+════════════════════════════════════════════════════ */
+const STORE_KEY = 'beddingV3_ds';
+const HIST_KEY  = 'beddingV3_hist';
+const CATS = [
+  {id:1, name:'bag',       supercategory:'bedding'},
+  {id:2, name:'not-bag',   supercategory:'bedding'},
+  {id:3, name:'uncertain', supercategory:'bedding'}
+];
+const CAT_ID  = {bag:1,'not-bag':2,uncertain:3};
+const CAT_COL = {1:'#34d87e', 2:'#f05454', 3:'#f5b942'};
+
+let DS_STATE = {
+  images:      [],
+  annotations: [],
+  nextImgId:   1,
+  nextAnnId:   1
+};
+
+function dsLoad() {
+  try { const r = localStorage.getItem(STORE_KEY); if (r) DS_STATE = JSON.parse(r); } catch {}
+}
+function dsSave() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(DS_STATE)); }
+  catch { toast('⚠️ Storage full — export now'); }
+}
+
+/* ════════════════════════════════════════════════════
+   TAB ROUTER
+════════════════════════════════════════════════════ */
+let currentTab = 'counter';
+function switchTab(id) {
+  currentTab = id;
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-'+id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-'+id));
+  if (id === 'export') Exp.refresh();
+  if (id === 'dataset') DS.refreshGrid();
+}
+
+/* ════════════════════════════════════════════════════
+   DETECTION ENGINE  (v3 improved heuristic)
+════════════════════════════════════════════════════ */
+const Detector = (() => {
+  const AC = document.getElementById('analysisCanvas');
+  const AW = 320, AH = 320;
+
+  function detect(source, threshold) {
+    AC.width = AW; AC.height = AH;
+    const ctx = AC.getContext('2d', {willReadFrequently: true});
+    ctx.drawImage(source, 0, 0, AW, AH);
+    const {data} = ctx.getImageData(0, 0, AW, AH);
+
+    const N = AW * AH;
+    const gray = new Float32Array(N);
+    const sat  = new Float32Array(N);
+    let mean = 0, meanSat = 0;
+
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+      gray[p] = 0.299*r + 0.587*g + 0.114*b;
+      sat[p]  = mx ? (mx-mn)/mx : 0;
+      mean    += gray[p];
+      meanSat += sat[p];
+    }
+    mean    /= N;
+    meanSat /= N;
+
+    const lowLight  = mean < 72;
+    const highSat   = meanSat > 0.28;
+    const edgeT     = lowLight ? 16 : mean < 110 ? 22 : 28;
+
+    /* Multi-scale Sobel edge detection */
+    const edges = new Uint8Array(N);
+    for (let y = 1; y < AH-1; y++) {
+      for (let x = 1; x < AW-1; x++) {
+        const i  = y*AW+x;
+        const gx = -gray[i-AW-1]+gray[i-AW+1] - 2*gray[i-1]+2*gray[i+1] - gray[i+AW-1]+gray[i+AW+1];
+        const gy =  gray[i-AW-1]+2*gray[i-AW]+gray[i-AW+1] - gray[i+AW-1]-2*gray[i+AW]-gray[i+AW+1];
+        const bias = gray[i] < mean - 10 ? 10 : 0;  // boost dark zipper edges
+        edges[i] = (Math.abs(gx)+Math.abs(gy)) > edgeT*8 - bias ? 1 : 0;
+      }
+    }
+
+    /* Detect dark zipper lines (horizontal/vertical dark bands) */
+    const zipperMap = new Uint8Array(N);
+    for (let y = 2; y < AH-2; y++) {
+      for (let x = 2; x < AW-2; x++) {
+        const i = y*AW+x;
+        const isDark = gray[i] < mean * 0.55;
+        // horizontal dark streak
+        const hDark = isDark && gray[(y)*AW+(x-1)] < mean*0.6 && gray[(y)*AW+(x+1)] < mean*0.6;
+        // vertical dark streak
+        const vDark = isDark && gray[(y-1)*AW+x] < mean*0.6 && gray[(y+1)*AW+x] < mean*0.6;
+        zipperMap[i] = (hDark || vDark) ? 1 : 0;
+      }
+    }
+
+    /* Morphological closing on edge map (5×5) */
+    const mask = new Uint8Array(N);
+    for (let y = 3; y < AH-3; y++) {
+      for (let x = 3; x < AW-3; x++) {
+        let cnt = 0;
+        for (let ky = -3; ky <= 3; ky++) for (let kx = -3; kx <= 3; kx++) cnt += edges[(y+ky)*AW+(x+kx)];
+        mask[y*AW+x] = cnt >= 6 ? 1 : 0;
+      }
+    }
+
+    /* Connected components + scoring */
+    const visited = new Uint8Array(N);
+    const dets    = [];
+    const qx = new Int16Array(N), qy = new Int16Array(N);
+
+    for (let y = 0; y < AH; y++) {
+      for (let x = 0; x < AW; x++) {
+        const idx = y*AW+x;
+        if (!mask[idx] || visited[idx]) continue;
+
+        let head = 0, tail = 0;
+        qx[tail]=x; qy[tail]=y; tail++;
+        visited[idx] = 1;
+
+        let mnX=x,mnY=y,mxX=x,mxY=y;
+        let area=0,edgePx=0,darkPx=0,zipPx=0,texSum=0,satSum=0;
+
+        while (head < tail) {
+          const cx=qx[head],cy=qy[head]; head++;
+          const ci=cy*AW+cx;
+          area++;
+          edgePx += edges[ci];
+          if (gray[ci] < mean-8) darkPx++;
+          if (zipperMap[ci])     zipPx++;
+          texSum += Math.abs(gray[ci]-mean);
+          satSum += sat[ci];
+          if (cx<mnX)mnX=cx; if(cy<mnY)mnY=cy;
+          if (cx>mxX)mxX=cx; if(cy>mxY)mxY=cy;
+          for (let ny=cy-1;ny<=cy+1;ny++) {
+            for (let nx=cx-1;nx<=cx+1;nx++) {
+              if (nx<0||ny<0||nx>=AW||ny>=AH) continue;
+              const ni=ny*AW+nx;
+              if (!visited[ni]&&mask[ni]){visited[ni]=1;qx[tail]=nx;qy[tail]=ny;tail++}
+            }
+          }
+        }
+
+        const bw=mxX-mnX+1, bh=mxY-mnY+1;
+        if (area < 140 || bw < 20 || bh < 18) continue;
+        if (bw*bh > AW*AH*0.40) continue;
+
+        const fill       = area/(bw*bh);
+        const aspect     = bw/bh;
+        const edgeDen    = edgePx/Math.max(area,1);
+        const darkRatio  = darkPx/Math.max(area,1);
+        const zipScore   = Math.min(1, zipPx/Math.max(area*0.05,1));   // zipper edge bonus
+        const texture    = Math.min(1, texSum/Math.max(area*24,1));
+        const satScore   = Math.min(1, satSum/Math.max(area,1)*3.2);
+
+        if (aspect < 0.35 || aspect > 3.5) continue;
+        if (fill < 0.14 || fill > 0.92)    continue;
+
+        /* Bedding-bag signature */
+        const borderScore    = Math.max(0, 1 - Math.abs(darkRatio-0.20)/0.22);
+        const shapeScore     = Math.max(0, 1 - Math.abs(aspect-1.3)/1.8);
+        const enclosureScore = Math.max(0, 1 - Math.abs(fill-0.45)/0.36);
+        const edgeScore      = Math.min(1, edgeDen/0.38);
+        const lightPenalty   = lowLight ? 0.06 : 0;
+
+        const confidence = (
+          0.28 * edgeScore +
+          0.22 * borderScore +
+          0.20 * shapeScore +
+          0.15 * enclosureScore +
+          0.08 * zipScore +          // new: zipper detection
+          0.05 * texture +
+          0.02 * satScore
+        ) - lightPenalty;
+
+        if (confidence >= threshold * 0.76) {
+          dets.push({
+            x: mnX/AW, y: mnY/AH,
+            width: bw/AW, height: bh/AH,
+            confidence: Math.min(0.97, confidence),
+            touching: fill > 0.70 || (bw > 90 && bh > 90),
+            lowLight, highSat,
+            zipperDetected: zipPx > area * 0.04
+          });
+        }
+      }
+    }
+
+    dets.sort((a,b) => b.confidence - a.confidence);
+    return nms(mergeNearby(dets), 0.20).filter(d => d.confidence >= threshold).slice(0,28);
+  }
+
+  function iou(a,b){
+    const x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y);
+    const x2=Math.min(a.x+a.width,b.x+b.width),y2=Math.min(a.y+a.height,b.y+b.height);
+    if(x2<=x1||y2<=y1) return 0;
+    const inter=(x2-x1)*(y2-y1);
+    return inter/(a.width*a.height+b.width*b.height-inter);
+  }
+  function nms(boxes,thresh){
+    const kept=[];
+    for(const b of boxes){if(!kept.some(o=>iou(b,o)>thresh))kept.push(b);}
+    return kept;
+  }
+  function mergeNearby(boxes){
+    const out=[];
+    for(const b of boxes){
+      let merged=false;
+      for(const ex of out){
+        const ov=iou(b,ex);
+        const nearX=Math.abs((b.x+b.width/2)-(ex.x+ex.width/2))<Math.min(b.width,ex.width)*0.28;
+        const nearY=Math.abs((b.y+b.height/2)-(ex.y+ex.height/2))<Math.min(b.height,ex.height)*0.28;
+        if(ov>0.50||(ov>0.14&&nearX&&nearY)){
+          ex.x=Math.min(ex.x,b.x); ex.y=Math.min(ex.y,b.y);
+          ex.width=Math.max(ex.x+ex.width,b.x+b.width)-ex.x;
+          ex.height=Math.max(ex.y+ex.height,b.y+b.height)-ex.y;
+          ex.confidence=Math.max(ex.confidence,b.confidence);
+          ex.touching=ex.touching||b.touching;
+          merged=true; break;
+        }
+      }
+      if(!merged) out.push({...b});
+    }
+    return out.filter(b=>b.width*b.height<0.46);
+  }
+
+  return { detect };
+})();
+
+/* ════════════════════════════════════════════════════
+   RENDERER
+════════════════════════════════════════════════════ */
+const Renderer = (() => {
+  const canvas = document.getElementById('ovCanvas');
+  const viewer = document.getElementById('viewer');
+  let dpr = Math.min(window.devicePixelRatio||1, 3);
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio||1, 3);
+    const r = viewer.getBoundingClientRect();
+    canvas.width  = Math.round(r.width*dpr);
+    canvas.height = Math.round(r.height*dpr);
+    canvas.style.width  = r.width+'px';
+    canvas.style.height = r.height+'px';
+  }
+
+  function draw(dets) {
+    resize();
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0,0,W,H);
+    if (!dets||!dets.length) return;
+
+    const lw = Math.max(2.2, W*0.005);
+    ctx.lineWidth = lw;
+    const fs = Math.max(11, Math.round(W*0.028));
+    ctx.font = `700 ${fs}px -apple-system,sans-serif`;
+
+    dets.forEach((d,i) => {
+      const x=d.x*W, y=d.y*H, bw=d.width*W, bh=d.height*H;
+      const conf = Math.round(d.confidence*100);
+      const color = d.confidence > 0.76
+        ? 'rgba(52,216,126,.95)'
+        : d.confidence > 0.56
+          ? 'rgba(245,185,66,.95)'
+          : 'rgba(240,84,84,.88)';
+
+      /* Glow */
+      ctx.shadowColor  = color;
+      ctx.shadowBlur   = 6;
+      ctx.strokeStyle  = color;
+      if (ctx.roundRect) {
+        ctx.beginPath(); ctx.roundRect(x,y,bw,bh,10); ctx.stroke();
+      } else {
+        ctx.strokeRect(x,y,bw,bh);
+      }
+      ctx.shadowBlur = 0;
+
+      /* Fill */
+      ctx.fillStyle = d.confidence > 0.76 ? 'rgba(52,216,126,.06)' : 'rgba(245,185,66,.06)';
+      if (ctx.roundRect) {
+        ctx.beginPath(); ctx.roundRect(x,y,bw,bh,10); ctx.fill();
+      } else ctx.fillRect(x,y,bw,bh);
+
+      /* Label */
+      const zipper = d.zipperDetected ? ' 🔒' : '';
+      const label = `Bag ${i+1}  ${conf}%${zipper}`;
+      const tw = ctx.measureText(label).width;
+      const lx = x, ly = Math.max(0, y-24);
+      ctx.fillStyle = 'rgba(7,9,12,.8)';
+      if (ctx.roundRect) {
+        ctx.beginPath(); ctx.roundRect(lx, ly, tw+13, fs+7, 5); ctx.fill();
+      } else ctx.fillRect(lx,ly,tw+13,fs+7);
+      ctx.fillStyle = '#e8edf5';
+      ctx.fillText(label, lx+6, ly+fs);
+
+      /* Touch warning */
+      if (d.touching) {
+        ctx.strokeStyle = 'rgba(245,185,66,.6)';
+        ctx.lineWidth   = Math.max(1.5,W*0.003);
+        ctx.setLineDash([5,4]);
+        if (ctx.roundRect) {
+          ctx.beginPath(); ctx.roundRect(x-2,y-2,bw+4,bh+4,12); ctx.stroke();
+        } else ctx.strokeRect(x-2,y-2,bw+4,bh+4);
+        ctx.setLineDash([]);
+        ctx.lineWidth = lw;
+      }
+    });
+  }
+
+  function clear() { resize(); canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height); }
+  return { resize, draw, clear };
+})();
+
+/* ════════════════════════════════════════════════════
+   COUNTER MODULE
+════════════════════════════════════════════════════ */
+const Cnt = (() => {
+  const S = {
+    stream:null, running:false, frozen:false, rafHandle:null,
+    lastDets:[], history:[], threshold:0.50, frameN:0,
+    frozenCanvas:null, drawerOpen:false, overrideMode:false,
+    overrideCount:0,
+    session:{ total:0, scans:0, sum:0, max:0, startTs: Date.now() }
+  };
+
+  const el = {
+    viewer:   document.getElementById('viewer'),
+    vid:      document.getElementById('vid'),
+    snap:     document.getElementById('snap'),
+    loader:   document.getElementById('camLoader'),
+    empty:    document.getElementById('emptyOver'),
+    scanBtn:  document.getElementById('scanBtn'),
+    frzBtn:   document.getElementById('frzBtn'),
+    saveBtn:  document.getElementById('saveBtn'),
+    rcntBtn:  document.getElementById('rcntBtn'),
+    ovBtn:    document.getElementById('ovBtn'),
+    ovPill:   document.getElementById('overridePill'),
+    ovCount:  document.getElementById('ovCount'),
+    cntVal:   document.getElementById('cntVal'),
+    confVal:  document.getElementById('confVal'),
+    stateVal: document.getElementById('stateVal'),
+    sTxt:     document.getElementById('sTxt'),
+    sTag:     document.getElementById('sTag'),
+    sparkBar: document.getElementById('sparkBar'),
+    histList: document.getElementById('histList'),
+    hBadge:   document.getElementById('hBadge'),
+    drawer:   document.getElementById('histDrawer'),
+    sTotal:   document.getElementById('ss-total'),
+    sScans:   document.getElementById('ss-scans'),
+    sAvg:     document.getElementById('ss-avg'),
+    sMax:     document.getElementById('ss-max'),
+    sRate:    document.getElementById('ss-rate'),
+  };
+
+  function setStatus(txt, tone='warn') {
+    el.sTxt.textContent = txt; el.sTxt.className = `st-${tone}`;
+  }
+  function setTag(txt, tone='') {
+    el.sTag.textContent = txt; el.sTag.className = tone ? `wt-${tone}` : '';
+  }
+
+  function updateHUD(dets=[]) {
+    const count = S.overrideMode ? S.overrideCount : dets.length;
+    const avg   = dets.length ? Math.round(dets.reduce((s,d)=>s+d.confidence,0)/dets.length*100) : 0;
+
+    // Animate count change
+    if (el.cntVal.textContent !== String(count || (S.running?'0':'—'))) {
+      el.cntVal.classList.remove('count-pop');
+      void el.cntVal.offsetWidth;
+      el.cntVal.classList.add('count-pop');
+    }
+    el.cntVal.textContent  = count ? String(count) : (S.running ? '0' : '—');
+    el.confVal.textContent = avg ? `${avg}%` : (S.running ? '—' : '—');
+    el.stateVal.textContent = S.frozen ? 'Frozen' : S.overrideMode ? 'Manual' : S.running ? 'Live' : 'Idle';
+
+    // Spark bar (max 20 bags)
+    el.sparkBar.style.width = count ? Math.min(100, count/20*100)+'%' : '0%';
+    const col = count > 15 ? '#f5b942' : count > 8 ? '#34d87e' : '#4d9eff';
+    el.sparkBar.style.background = col;
+
+    // Empty overlay
+    if (S.running && !S.frozen && dets.length === 0 && !S.overrideMode)
+      el.empty.classList.add('vis');
+    else el.empty.classList.remove('vis');
+  }
+
+  function syncBtns() {
+    const live   = S.running && !S.frozen;
+    const any    = S.running || S.frozen;
+    el.scanBtn.className = S.frozen ? 'sb-resume' : S.running ? 'sb-stop' : 'sb-start';
+    el.scanBtn.textContent = S.frozen ? 'Resume Live Scan' : S.running ? 'Stop Camera' : 'Start Camera';
+    el.frzBtn.disabled  = !live;
+    el.saveBtn.disabled = !any;
+    el.rcntBtn.disabled = !any;
+    el.ovBtn.disabled   = !any;
+    el.ovBtn.className  = S.overrideMode ? 'sBtn accent ok' : 'sBtn accent';
+    el.ovPill.classList.toggle('vis', S.overrideMode);
+    el.ovCount.textContent = S.overrideCount;
+  }
+
+  function genWarning(dets) {
+    if (!S.running && !S.frozen) return {status:'Camera not started', tag:'Awaiting camera', st:'warn', tt:''};
+    if (!dets.length) return {
+      status: S.frozen ? 'Frozen — no bags detected' : 'No bag confirmed',
+      tag:'Adjust angle/light', st:'warn', tt:'warn'
+    };
+    const lowConf  = dets.filter(d=>d.confidence < Math.max(0.65, S.threshold+0.08)).length;
+    const touching = dets.some(d=>d.touching);
+    const lowLight = dets.some(d=>d.lowLight);
+    const zipper   = dets.some(d=>d.zipperDetected);
+    if (lowLight)  return {status:'Low light — move to brighter area', tag:'⚠ Low light', st:'warn', tt:'warn'};
+    if (touching)  return {status:'Bags touching — separate for accuracy', tag:'⚠ Overlapping', st:'warn', tt:'warn'};
+    if (lowConf)   return {status:'Low confidence — check view angle', tag:'Low confidence', st:'warn', tt:'warn'};
+    const extra = zipper ? ' (zipper ✓)' : '';
+    return {
+      status: S.frozen ? `Frozen — ${dets.length} bag(s)${extra}` : `Stable — ${dets.length} bag(s)${extra}`,
+      tag:'✓ Good', st:'ok', tt:'ok'
+    };
+  }
+
+  function updateSession(count) {
+    S.session.total += count;
+    S.session.scans++;
+    S.session.sum   += count;
+    S.session.max    = Math.max(S.session.max, count);
+    const elapsed  = (Date.now() - S.session.startTs) / 3600000;
+    const rate     = elapsed > 0 ? Math.round(S.session.total / elapsed) : 0;
+    el.sTotal.textContent = S.session.total;
+    el.sScans.textContent = S.session.scans;
+    el.sAvg.textContent   = S.session.scans ? (S.session.sum/S.session.scans).toFixed(1) : '—';
+    el.sMax.textContent   = S.session.max || '—';
+    el.sRate.textContent  = rate || '—';
+  }
+
+  async function startCamera() {
+    el.loader.classList.add('on');
+    setStatus('Requesting camera…', 'warn');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}},
+        audio:false
+      });
+      S.stream = stream;
+      el.vid.srcObject = stream;
+      await new Promise((res,rej)=>{ el.vid.onloadedmetadata=res; el.vid.onerror=rej; setTimeout(rej,8000); });
+      await el.vid.play();
+      S.running=true; S.frozen=false;
+      el.viewer.classList.remove('viewer-frozen');
+      el.loader.classList.remove('on');
+      setStatus('Live scanning active', 'ok');
+      setTag('Monitoring…', '');
+      syncBtns(); kick();
+    } catch(err) {
+      el.loader.classList.remove('on');
+      const isPerm = err.name==='NotAllowedError'||err.name==='PermissionDeniedError';
+      setStatus(isPerm ? 'Camera denied — allow in Settings' : 'Camera unavailable', 'danger');
+      setTag(isPerm ? 'Settings → Safari → Camera' : 'Check device', 'danger');
+      if (isPerm) alert('Camera access denied.\n\nSettings → Safari → Camera → Allow');
+    }
+  }
+
+  function stopCamera() {
+    if (S.stream) S.stream.getTracks().forEach(t=>t.stop());
+    cancelAnimationFrame(S.rafHandle);
+    Object.assign(S, {stream:null,running:false,frozen:false,rafHandle:null,lastDets:[],frozenCanvas:null});
+    el.viewer.classList.remove('viewer-frozen');
+    el.snap.src='';
+    Renderer.clear();
+    updateHUD([]);
+    setStatus('Camera stopped','warn'); setTag('Tap to restart','');
+    syncBtns();
+  }
+
+  function kick() { cancelAnimationFrame(S.rafHandle); S.rafHandle=requestAnimationFrame(loop); }
+
+  async function loop() {
+    if (!S.running||S.frozen) return;
+    S.frameN++;
+    if (el.vid.readyState >= 2 && S.frameN % 3 === 0) {
+      const dets = Detector.detect(el.vid, S.threshold);
+      S.lastDets = dets;
+      Renderer.draw(dets);
+      updateHUD(dets);
+      const w = genWarning(dets);
+      setStatus(w.status, w.st); setTag(w.tag, w.tt);
+    }
+    kick();
+  }
+
+  function handleScan() {
+    if (!S.running && !S.frozen) { startCamera(); return; }
+    if (S.running && !S.frozen) { stopCamera(); return; }
+    S.frozen=false;
+    el.viewer.classList.remove('viewer-frozen');
+    el.snap.src='';
+    setStatus('Live scanning active','ok'); setTag('Resumed','');
+    syncBtns(); kick();
+  }
+
+  function freeze() {
+    if (!S.running) return;
+    const c=document.createElement('canvas');
+    c.width=el.vid.videoWidth; c.height=el.vid.videoHeight;
+    c.getContext('2d').drawImage(el.vid,0,0);
+    S.frozenCanvas=c;
+    el.snap.src=c.toDataURL('image/jpeg',.92);
+    S.frozen=true;
+    el.viewer.classList.add('viewer-frozen');
+    Renderer.draw(S.lastDets);
+    updateHUD(S.lastDets);
+    const w=genWarning(S.lastDets);
+    setStatus(w.status,w.st); setTag(w.tag,w.tt);
+    saveHist(S.lastDets.length, S.lastDets, 'Frozen frame');
+    updateSession(S.lastDets.length);
+    syncBtns();
+  }
+
+  function recount() {
+    const src = S.frozen&&S.frozenCanvas ? S.frozenCanvas : el.vid;
+    if (!src||(src===el.vid&&!S.running)) return;
+    const dets = Detector.detect(src, S.threshold);
+    S.lastDets=dets;
+    Renderer.draw(dets); updateHUD(dets);
+    const w=genWarning(dets);
+    setStatus(w.status,w.st); setTag(w.tag,w.tt);
+    saveHist(dets.length, dets, 'Manual recount');
+  }
+
+  function saveSnap() {
+    const src = S.frozen&&S.frozenCanvas ? S.frozenCanvas : el.vid;
+    if (!src) return;
+    const c=document.createElement('canvas');
+    c.width=src.videoWidth||src.width; c.height=src.videoHeight||src.height;
+    const ctx=c.getContext('2d');
+    ctx.drawImage(src,0,0);
+    const count = S.overrideMode ? S.overrideCount : S.lastDets.length;
+    // Burn-in
+    ctx.font='bold 40px -apple-system,sans-serif';
+    ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(12,12,220,56);
+    ctx.fillStyle='#34d87e'; ctx.fillText(`Bags: ${count}`,20,54);
+    const a=document.createElement('a');
+    a.href=c.toDataURL('image/png');
+    a.download=`bedding-v3-${Date.now()}.png`;
+    a.click();
+    saveHist(count, S.lastDets, 'Snapshot saved');
+    setStatus('Snapshot saved','ok'); toast('💾 Snapshot saved');
+  }
+
+  function toggleOverride() {
+    if (!S.running&&!S.frozen) return;
+    S.overrideMode = !S.overrideMode;
+    if (S.overrideMode) S.overrideCount = S.lastDets.length;
+    syncBtns(); updateHUD(S.lastDets);
+  }
+
+  window.adjustOverride = function(d) {
+    S.overrideCount = Math.max(0, S.overrideCount + d);
+    el.ovCount.textContent = S.overrideCount;
+    el.cntVal.textContent  = S.overrideCount;
+    el.cntVal.classList.remove('count-pop'); void el.cntVal.offsetWidth; el.cntVal.classList.add('count-pop');
+  };
+
+  function saveHist(count, dets, note) {
+    const avg = dets.length ? Math.round(dets.reduce((s,d)=>s+d.confidence,0)/dets.length*100) : 0;
+    S.history.unshift({
+      time: new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}),
+      count, conf:avg, note, override: S.overrideMode && count !== dets.length
+    });
+    S.history = S.history.slice(0,12);
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(S.history)); } catch {}
+    renderHist();
+  }
+
+  function renderHist() {
+    const list = el.histList;
+    list.innerHTML = '';
+    if (!S.history.length) {
+      list.innerHTML='<div style="font-size:12px;color:var(--muted2);text-align:center;padding:10px 0">No scans yet</div>';
+      el.hBadge.style.display='none'; return;
+    }
+    el.hBadge.style.display='';
+    el.hBadge.textContent = S.history.length;
+    S.history.forEach(item => {
+      const tone = item.count > 12 ? 'w' : item.count > 0 ? 'g' : '';
+      const row = document.createElement('div');
+      row.className='hrow';
+      row.innerHTML=`
+        <div><div class="hrow-time">${item.time}</div><div class="hrow-note">${item.note}${item.override?' ✏':''}</div></div>
+        <div class="chip ${tone}">Bags ${item.count}</div>
+        <div class="chip">${item.conf}%</div>`;
+      list.appendChild(row);
+    });
+  }
+
+  function toggleHist() {
+    S.drawerOpen = !S.drawerOpen;
+    document.getElementById('histDrawer').classList.toggle('open', S.drawerOpen);
+  }
+
+  function init() {
+    S.threshold = Number(document.getElementById('thrSlider').value)/100;
+    document.getElementById('thrSlider').addEventListener('input', e => {
+      S.threshold = Number(e.target.value)/100;
+      document.getElementById('thrVal').textContent = e.target.value+'%';
+    });
+    window.addEventListener('resize', ()=>{ Renderer.resize(); Renderer.draw(S.lastDets); });
+    document.addEventListener('visibilitychange', ()=>{ if(document.hidden&&S.running) stopCamera(); });
+    try { const r=localStorage.getItem(HIST_KEY); if(r) S.history=JSON.parse(r); } catch {}
+    renderHist(); syncBtns(); updateHUD([]); Renderer.resize();
+  }
+  init();
+  return { handleScan, freeze, saveSnap, recount, toggleOverride, toggleHist };
+})();
+
+/* ════════════════════════════════════════════════════
+   DATASET MODULE
+════════════════════════════════════════════════════ */
+const DS = (() => {
+  let dsStream = null;
+  let camReady = false;
+
+  async function startCam() {
+    const btn    = document.getElementById('ds-cam-btn');
+    const loader = document.getElementById('ds-cam-loader');
+    const video  = document.getElementById('ds-video');
+    btn.classList.remove('vis');
+    loader.classList.add('on');
+    try {
+      dsStream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1440}},
+        audio:false
+      });
+      video.srcObject = dsStream;
+      await video.play();
+      camReady = true;
+      loader.classList.remove('on');
+      refreshThumb();
+    } catch {
+      loader.classList.remove('on');
+      btn.classList.add('vis');
+      toast('❌ Camera access denied');
+    }
+  }
+
+  function stopCam() {
+    if (dsStream) { dsStream.getTracks().forEach(t=>t.stop()); dsStream=null; camReady=false; }
+  }
+
+  function capture() {
+    if (!camReady) { startCam(); return; }
+    const video  = document.getElementById('ds-video');
+    if (!video.videoWidth) { toast('Camera not ready'); return; }
+    if (navigator.vibrate) navigator.vibrate(30);
+
+    const c=document.createElement('canvas');
+    c.width=video.videoWidth; c.height=video.videoHeight;
+    c.getContext('2d').drawImage(video,0,0);
+    const dataURL = c.toDataURL('image/jpeg',.88);
+    const imgId   = DS_STATE.nextImgId++;
+
+    // Auto-annotate: run detector on captured frame
+    const autoAnns = autoAnnotate(c, imgId);
+
+    DS_STATE.images.push({
+      id:imgId, dataURL,
+      width:c.width, height:c.height,
+      filename:`bag_${String(imgId).padStart(4,'0')}.jpg`,
+      ts:Date.now(), autoAnnotated: autoAnns.length > 0
+    });
+    autoAnns.forEach(a => DS_STATE.annotations.push(a));
+    dsSave();
+
+    // Flash shutter
+    const shutter = document.getElementById('ds-shutter');
+    shutter.style.background='#ccffdd';
+    setTimeout(()=>shutter.style.background='',180);
+
+    refreshGrid();
+    refreshThumb();
+    refreshStats();
+    updateDsBadge();
+    toast(`📸 Captured${autoAnns.length ? ` · ${autoAnns.length} auto-box` : ''} — tap to annotate`);
+
+    // Auto-open annotate for quick labeling
+    setTimeout(() => Ann.open(imgId), 400);
+  }
+
+  function autoAnnotate(canvas, imgId) {
+    // Run detector at a low threshold to get candidate boxes
+    const dets = Detector.detect(canvas, 0.28);
+    const anns = [];
+    dets.forEach(d => {
+      const bx = Math.round(d.x * canvas.width);
+      const by = Math.round(d.y * canvas.height);
+      const bw = Math.round(d.width  * canvas.width);
+      const bh = Math.round(d.height * canvas.height);
+      anns.push({
+        id:          DS_STATE.nextAnnId++,
+        image_id:    imgId,
+        category_id: d.confidence >= 0.60 ? 1 : 3, // high→bag, low→uncertain
+        bbox:        [bx, by, bw, bh],
+        area:        bw*bh,
+        iscrowd:     0,
+        auto:        true
+      });
+    });
+    return anns;
+  }
+
+  function refreshGrid() {
+    const grid  = document.getElementById('ds-grid');
+    const empty = document.getElementById('ds-empty');
+    if (!DS_STATE.images.length) {
+      empty.style.display=''; grid.style.display='none'; return;
+    }
+    empty.style.display='none'; grid.style.display='';
+    grid.innerHTML='';
+    DS_STATE.images.slice().reverse().forEach(img => {
+      const anns = DS_STATE.annotations.filter(a=>a.image_id===img.id);
+      const div  = document.createElement('div');
+      div.className='ds-thumb';
+      div.innerHTML=`
+        <img src="${img.dataURL}" loading="lazy">
+        <div class="t-badge">${anns.length} box${anns.length!==1?'es':''}</div>
+        ${img.autoAnnotated?'<div class="t-auto">auto</div>':''}
+        <button class="t-del" onclick="event.stopPropagation();DS.deleteImg(${img.id})">✕</button>`;
+      div.addEventListener('click', ()=>Ann.open(img.id));
+      grid.appendChild(div);
+    });
+  }
+
+  function refreshThumb() {
+    const thumb = document.getElementById('ds-last-thumb');
+    const last  = DS_STATE.images[DS_STATE.images.length-1];
+    if (last) {
+      thumb.innerHTML=`<img src="${last.dataURL}">`;
+    } else {
+      thumb.innerHTML='';
+    }
+  }
+
+  function refreshStats() {
+    const imgs = DS_STATE.images.length;
+    const anns = DS_STATE.annotations.length;
+    const labeled = new Set(DS_STATE.annotations.map(a=>a.image_id)).size;
+    document.getElementById('dss-imgs').textContent    = imgs;
+    document.getElementById('dss-boxes').textContent   = anns;
+    document.getElementById('dss-labeled').textContent = labeled;
+  }
+
+  function openLastThumb() {
+    const last = DS_STATE.images[DS_STATE.images.length-1];
+    if (last) Ann.open(last.id);
+  }
+
+  function deleteImg(id) {
+    DS_STATE.images       = DS_STATE.images.filter(i=>i.id!==id);
+    DS_STATE.annotations  = DS_STATE.annotations.filter(a=>a.image_id!==id);
+    dsSave(); refreshGrid(); refreshStats(); refreshThumb(); updateDsBadge();
+    toast('Image deleted');
+  }
+
+  return { startCam, stopCam, capture, refreshGrid, refreshStats, openLastThumb, deleteImg };
+})();
+
+function updateDsBadge() {
+  const badge = document.getElementById('ds-badge');
+  const n = DS_STATE.images.length;
+  badge.textContent = n;
+  badge.classList.toggle('hidden', n===0);
+}
+
+/* ════════════════════════════════════════════════════
+   ANNOTATE MODULE
+════════════════════════════════════════════════════ */
+const Ann = (() => {
+  let A = {
+    imageId: null, boxes: [], selectedIdx: -1,
+    activeLabel: 'bag', drawing: false,
+    startX:0, startY:0, _drag:null,
+    iW:0, iH:0, rX:0, rY:0, rW:0, rH:0
+  };
+
+  const screen  = document.getElementById('ann-screen');
+  const imgEl   = document.getElementById('ann-img');
+  const canvas  = document.getElementById('ann-canvas');
+  const svg     = document.getElementById('ann-svg');
+
+  function open(imgId) {
+    const img = DS_STATE.images.find(i=>i.id===imgId);
+    if (!img) return;
+    A.imageId=imgId; A.boxes=[]; A.selectedIdx=-1; A.activeLabel='bag'; A.iW=img.width; A.iH=img.height;
+    imgEl.src = img.dataURL;
+    document.getElementById('ann-fname').textContent = img.filename;
+    const autoCount = DS_STATE.annotations.filter(a=>a.image_id===imgId&&a.auto).length;
+    document.getElementById('ann-autohint').textContent =
+      autoCount ? `${autoCount} auto-annotated · verify & adjust` : 'Draw boxes over each bag';
+
+    // Load existing annotations
+    DS_STATE.annotations.filter(a=>a.image_id===imgId).forEach(a=>{
+      A.boxes.push({id:a.id, x:a.bbox[0], y:a.bbox[1], w:a.bbox[2], h:a.bbox[3], catId:a.category_id, auto:a.auto});
+    });
+
+    screen.classList.add('vis');
+    imgEl.onload = ()=>{ computeRect(); setupCanvas(); redraw(); };
+    if (imgEl.complete && imgEl.naturalWidth) { computeRect(); setupCanvas(); redraw(); }
+    updateLbls(); updateChips();
+  }
+
+  function close() {
+    syncAnns();
+    screen.classList.remove('vis');
+    DS.refreshGrid(); DS.refreshStats(); updateDsBadge();
+  }
+
+  function deleteImg() {
+    if (!confirm('Delete this image and all its annotations?')) return;
+    DS.deleteImg(A.imageId);
+    screen.classList.remove('vis');
+  }
+
+  function computeRect() {
+    const r=imgEl.getBoundingClientRect();
+    A.rX=r.left; A.rY=r.top; A.rW=r.width; A.rH=r.height;
+  }
+
+  function setupCanvas() {
+    const p = document.getElementById('ann-imgwrap');
+    canvas.width  = p.clientWidth;
+    canvas.height = p.clientHeight;
+    canvas.style.width  = p.clientWidth+'px';
+    canvas.style.height = p.clientHeight+'px';
+    svg.setAttribute('viewBox',`0 0 ${p.clientWidth} ${p.clientHeight}`);
+  }
+
+  function iToS(ix,iy){ return {x:A.rX+(ix/A.iW)*A.rW, y:A.rY+(iy/A.iH)*A.rH}; }
+  function sToI(sx,sy){ return {x:((sx-A.rX)/A.rW)*A.iW, y:((sy-A.rY)/A.rH)*A.iH}; }
+  function ptr(e){
+    if(e.touches&&e.touches.length)     return {x:e.touches[0].clientX, y:e.touches[0].clientY};
+    if(e.changedTouches&&e.changedTouches.length) return {x:e.changedTouches[0].clientX, y:e.changedTouches[0].clientY};
+    return {x:e.clientX, y:e.clientY};
+  }
+
+  function hitTest(sx,sy) {
+    for(let i=A.boxes.length-1;i>=0;i--){
+      const b=A.boxes[i], tl=iToS(b.x,b.y), br=iToS(b.x+b.w,b.y+b.h);
+      if(sx>=tl.x&&sx<=br.x&&sy>=tl.y&&sy<=br.y) return i;
+    }
+    return -1;
+  }
+
+  function redraw() {
+    computeRect();
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    A.boxes.forEach((b,idx)=>{
+      const tl=iToS(b.x,b.y), br=iToS(b.x+b.w,b.y+b.h);
+      const sw=br.x-tl.x, sh=br.y-tl.y;
+      const col=CAT_COL[b.catId]||'#4d9eff';
+      const sel=idx===A.selectedIdx;
+
+      // box
+      ctx.strokeStyle=col; ctx.lineWidth=sel?2.8:1.8;
+      ctx.shadowColor=col; ctx.shadowBlur=sel?6:0;
+      if(ctx.roundRect){ctx.beginPath();ctx.roundRect(tl.x,tl.y,sw,sh,6);ctx.stroke();}
+      else ctx.strokeRect(tl.x,tl.y,sw,sh);
+      ctx.shadowBlur=0;
+
+      // fill
+      ctx.fillStyle=sel ? hexA(col,.18) : hexA(col,.07);
+      if(ctx.roundRect){ctx.beginPath();ctx.roundRect(tl.x,tl.y,sw,sh,6);ctx.fill();}
+      else ctx.fillRect(tl.x,tl.y,sw,sh);
+
+      // auto badge
+      if(b.auto && !sel){
+        ctx.font='bold 9px -apple-system,sans-serif';
+        ctx.fillStyle=hexA(col,.8);
+        if(ctx.roundRect){ctx.beginPath();ctx.roundRect(tl.x+2,tl.y+2,24,13,3);ctx.fill();}
+        else ctx.fillRect(tl.x+2,tl.y+2,24,13);
+        ctx.fillStyle='#000'; ctx.fillText('auto',tl.x+4,tl.y+12);
+      }
+
+      // handles
+      if(sel){
+        const hs=9;
+        [[tl.x,tl.y],[tl.x+sw,tl.y],[tl.x,tl.y+sh],[tl.x+sw,tl.y+sh]].forEach(([hx,hy])=>{
+          ctx.fillStyle=col; ctx.fillRect(hx-hs/2,hy-hs/2,hs,hs);
+        });
+      }
+
+      // label tag
+      const cname = CATS.find(c=>c.id===b.catId)?.name || '?';
+      ctx.font='bold 10px -apple-system,sans-serif';
+      const tw=ctx.measureText(cname).width+10;
+      const ty=Math.max(2,tl.y-19);
+      ctx.fillStyle=col;
+      if(ctx.roundRect){ctx.beginPath();ctx.roundRect(tl.x,ty,tw,17,4);ctx.fill();}
+      else ctx.fillRect(tl.x,ty,tw,17);
+      ctx.fillStyle='#000'; ctx.fillText(cname,tl.x+5,ty+12);
+    });
+
+    // Current drag rect
+    if(A.drawing&&A._drag){
+      const d=A._drag;
+      ctx.strokeStyle='#4d9eff'; ctx.lineWidth=1.8;
+      ctx.setLineDash([5,4]);
+      ctx.strokeRect(d.x,d.y,d.w,d.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle='rgba(77,158,255,.1)'; ctx.fillRect(d.x,d.y,d.w,d.h);
+    }
+  }
+
+  function hexA(hex,a){
+    const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  // Touch/pointer events
+  canvas.addEventListener('pointerdown', e=>{
+    e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+    computeRect();
+    const pt=ptr(e);
+    const hit=hitTest(pt.x,pt.y);
+    if(hit!==-1){
+      A.selectedIdx=(A.selectedIdx===hit)?-1:hit;
+      A.drawing=false; redraw(); updateLbls(); return;
+    }
+    A.drawing=true; A.startX=pt.x; A.startY=pt.y;
+    A._drag={x:pt.x,y:pt.y,w:0,h:0}; A.selectedIdx=-1; updateLbls();
+  },{passive:false});
+
+  canvas.addEventListener('pointermove', e=>{
+    if(!A.drawing) return; e.preventDefault();
+    const pt=ptr(e);
+    A._drag={x:Math.min(A.startX,pt.x), y:Math.min(A.startY,pt.y), w:Math.abs(pt.x-A.startX), h:Math.abs(pt.y-A.startY)};
+    redraw();
+  },{passive:false});
+
+  canvas.addEventListener('pointerup', e=>{
+    if(!A.drawing) return; A.drawing=false;
+    const d=A._drag; A._drag=null;
+    if(!d||d.w<22||d.h<18){redraw();return;}
+    const tl=sToI(d.x,d.y), br=sToI(d.x+d.w,d.y+d.h);
+    const ix=Math.max(0,Math.round(tl.x)), iy=Math.max(0,Math.round(tl.y));
+    const iw=Math.min(A.iW-ix,Math.round(br.x-tl.x)), ih=Math.min(A.iH-iy,Math.round(br.y-tl.y));
+    const catId=CAT_ID[A.activeLabel]||1;
+    const boxId=DS_STATE.nextAnnId++;
+    A.boxes.push({id:boxId,x:ix,y:iy,w:iw,h:ih,catId,auto:false});
+    A.selectedIdx=A.boxes.length-1;
+    syncAnns(); redraw(); updateChips(); updateLbls();
+  },{passive:true});
+
+  function setLabel(label) {
+    A.activeLabel=label;
+    if(A.selectedIdx>=0){
+      A.boxes[A.selectedIdx].catId = CAT_ID[label]||1;
+      A.boxes[A.selectedIdx].auto  = false;  // manually labeled
+      syncAnns(); redraw(); updateChips();
+    }
+    updateLbls();
+  }
+
+  function undo() {
+    if(!A.boxes.length){toast('Nothing to undo');return;}
+    const rm=A.boxes.pop();
+    DS_STATE.annotations=DS_STATE.annotations.filter(a=>a.id!==rm.id);
+    A.selectedIdx=Math.min(A.selectedIdx,A.boxes.length-1);
+    dsSave(); redraw(); updateChips(); updateLbls(); toast('↩ Box removed');
+  }
+
+  function updateLbls() {
+    const selCat = A.selectedIdx>=0 ? CATS.find(c=>c.id===A.boxes[A.selectedIdx]?.catId)?.name : null;
+    ['bag','notbag','unc'].forEach(k=>{
+      const map={bag:'bag',notbag:'not-bag',unc:'uncertain'};
+      const btn=document.getElementById('lb-'+k);
+      btn.classList.toggle('act', A.activeLabel===map[k] || selCat===map[k]);
+    });
+  }
+
+  function updateChips() {
+    const row=document.getElementById('ann-boxrow');
+    const cnt={1:0,2:0,3:0};
+    A.boxes.forEach(b=>cnt[b.catId]++);
+    row.innerHTML='';
+    if(cnt[1]) row.innerHTML+=`<span class="bcchip bag">${cnt[1]} bag</span>`;
+    if(cnt[2]) row.innerHTML+=`<span class="bcchip notbag">${cnt[2]} not-bag</span>`;
+    if(cnt[3]) row.innerHTML+=`<span class="bcchip unc">${cnt[3]} unsure</span>`;
+    if(!A.boxes.length) row.innerHTML='<span class="bcchip" style="color:var(--muted2)">No boxes</span>';
+  }
+
+  function syncAnns() {
+    DS_STATE.annotations=DS_STATE.annotations.filter(a=>a.image_id!==A.imageId);
+    A.boxes.forEach(b=>{
+      DS_STATE.annotations.push({
+        id:b.id, image_id:A.imageId, category_id:b.catId,
+        bbox:[b.x,b.y,b.w,b.h], area:b.w*b.h, iscrowd:0, auto:b.auto||false
+      });
+    });
+    dsSave();
+  }
+
+  window.addEventListener('resize',()=>{
+    if(screen.classList.contains('vis')){setupCanvas();redraw();}
+  });
+
+  return { open, close, setLabel, undo, deleteImg };
+})();
+
+/* ════════════════════════════════════════════════════
+   EXPORT MODULE
+════════════════════════════════════════════════════ */
+const Exp = (() => {
+  function buildCOCO(withImages=true) {
+    const images = DS_STATE.images.map(img => {
+      const entry = {
+        id:img.id, file_name:img.filename,
+        width:img.width, height:img.height,
+        date_captured:new Date(img.ts).toISOString(),
+        coco_url:'', flickr_url:'', license:0
+      };
+      if (withImages) entry.data_url = img.dataURL;
+      return entry;
+    });
+    const annotations = DS_STATE.annotations.map(a=>({
+      id:a.id, image_id:a.image_id, category_id:a.category_id,
+      bbox:a.bbox, area:a.area, iscrowd:0,
+      segmentation:[], auto_generated:a.auto||false
+    }));
+    return {
+      info:{description:'Bedding Bag Dataset v3', version:'3.0',
+        year:new Date().getFullYear(), date_created:new Date().toISOString(),
+        contributor:'Bedding Counter v3', url:''},
+      licenses:[{id:0,name:'proprietary',url:''}],
+      categories:CATS.map(c=>({...c})),
+      images, annotations
+    };
+  }
+
+  function refresh() {
+    const anns = DS_STATE.annotations;
+    const labeledIds = new Set(anns.map(a=>a.image_id));
+    document.getElementById('ex-imgs').textContent   = DS_STATE.images.length;
+    document.getElementById('ex-anns').textContent   = anns.length;
+    document.getElementById('ex-bag').textContent    = anns.filter(a=>a.category_id===1).length;
+    document.getElementById('ex-notbag').textContent = anns.filter(a=>a.category_id===2).length;
+    document.getElementById('ex-unc').textContent    = anns.filter(a=>a.category_id===3).length;
+    document.getElementById('ex-undef').textContent  = DS_STATE.images.filter(i=>!labeledIds.has(i.id)).length;
+    // Preview without base64
+    const preview = buildCOCO(false);
+    const s = JSON.stringify(preview,null,2);
+    document.getElementById('json-box').textContent  = s.length>4000 ? s.slice(0,4000)+'\n…(truncated)' : s;
+  }
+
+  function download() {
+    const json = JSON.stringify(buildCOCO(true),null,2);
+    const blob = new Blob([json],{type:'application/json'});
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href=url; a.download=`bedding_dataset_v3_${Date.now()}.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1000);
+    toast('⬇ Download started');
+  }
+
+  async function copy() {
+    const json = JSON.stringify(buildCOCO(true),null,2);
+    try { await navigator.clipboard.writeText(json); toast('📋 Copied to clipboard'); }
+    catch {
+      const ta=document.createElement('textarea');
+      ta.value=json; ta.style.cssText='position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      toast('📋 Copied');
+    }
+  }
+
+  return { refresh, download, copy };
+})();
+
+/* ════════════════════════════════════════════════════
+   ONBOARDING & TOAST
+════════════════════════════════════════════════════ */
+function dismissOnboard() { document.getElementById('onboard').remove(); }
+
+let _tt;
+function toast(msg, dur=2400) {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(_tt); _tt=setTimeout(()=>el.classList.remove('show'),dur);
+}
+
+/* roundRect polyfill */
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    this.beginPath();this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);
+    this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();
+  };
+}
+
+/* ════════════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════════════ */
+dsLoad();
+DS.refreshGrid();
+DS.refreshStats();
+updateDsBadge();
+Renderer.resize();
+</script>
+</body>
+</html>
